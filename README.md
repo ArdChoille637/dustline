@@ -26,12 +26,17 @@ Weapons: 10mm Pistol (start) and a Hunting Rifle found on the map (longer range,
 press Left/Right on a weapon to assign it to a favorite slot.
 
 ## Install
-- Simulator: symlink `apps/Dustline.py` and `apps/dust/` into `picoware/simulator/sdcard/picoware/apps/`, then `--app Dustline`.
-- Device: `tools/install-to-sd.sh` (copies to the `PICOCALC` card and ejects).
+- **Wireless (preferred):** on the PicoCalc open *Library > Applications > ftp-server* (WiFi connected; it shows its IP;
+  Back stops it), then on the Mac: `python3 tools/push.py`. It finds the device on the LAN (or pass `--host <ip>`),
+  uploads every file to `/sd/picoware/apps/`, downloads each one back and compares bytes, and remembers the IP.
+  Relaunch Dustline on the device to load the new code. The stock ftp-server has **no login**: anyone on the network can write
+  the SD card while it is open, so use it on home WiFi and press Back when done.
+- **Card:** `tools/install-to-sd.sh` (copies to the `PICOCALC` volume and ejects).
+- **Simulator:** symlink `apps/Dustline.py` and `apps/dust/` into `picoware/simulator/sdcard/picoware/apps/`, then `--app Dustline`.
 
 ## Layout
 - `apps/Dustline.py` entry; `apps/dust/{data,world,render,app}.py`
-- `world.py` is pure Python (no Picoware imports): `python3 tests/test_core.py`
+- `world.py` is pure Python (no Picoware imports): `python3 tests/test_core.py`; `python3 tests/test_push.py` tests the pusher against a stand-in for the device's FTP server
 - `render.py` projects 2:1 diamonds with extruded height, painter's-algorithm order, entities drawn with their cell.
   It calls the native `_fill_polygon` etc. directly (no per-vertex `Vector` allocation) and **clips every shape to the
   screen itself**: the simulator's native polygon fill paints a stray full-width band for shapes with negative x.
