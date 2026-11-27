@@ -1,6 +1,14 @@
 # dust/world.py - pure game logic (no Picoware imports -> unit-testable on the host).
-# Turn-based: every player action (step / punch / wait / stim) is one world tick.
+# Turn-based: every player action that uses time (step / punch / wait / stim) is one world tick.
+# Movement is 8-way on the grid: a diagonal grid step is a straight line on the iso screen.
 from dust import data
+
+FOG = 6     # reveal radius (tiles) for the Pip-Boy map
+
+
+def cheb(ax, ay, bx, by):
+    dx, dy = abs(ax - bx), abs(ay - by)
+    return dx if dx > dy else dy
 
 
 class Ent:
@@ -52,6 +60,12 @@ class World:
         self.turns = 0
         self.state = "play"      # play | dead | won
         self.msg = "Find the gate."
+        # weapons: owned set, the one in hand, and the two arrow-key favorites
+        self.owned = {"pistol"}
+        self.equipped = "pistol"
+        self.fav = {"L": "pistol", "R": None}
+        self.seen = set()
+        self.reveal()
 
     # ---- helpers
     def rnd(self, n):
@@ -78,6 +92,21 @@ class World:
     def free(self, x, y):
         return self.walkable(x, y) and self.ent_at(x, y) is None and not (x == self.px and y == self.py)
 
+    def reveal(self):
+        for y in range(max(0, self.py - FOG), min(self.h, self.py + FOG + 1)):
+            for x in range(max(0, self.px - FOG), min(self.w, self.px + FOG + 1)):
+                self.seen.add((x, y))
+
+    def can_move(self, x, y, dx, dy):
+        """Terrain rules for stepping (x,y)->(x+dx,y+dy): walkable, <=1 height step,
+        and no squeezing diagonally between two blocked tiles."""
+        nx, ny = x + dx, y + dy
+        if not self.walkable(nx, ny) or abs(self.height(nx, ny) - self.height(x, y)) > 1:
+            return False
+        if dx and dy and not self.walkable(x + dx, y) and not self.walkable(x, y + dy):
+            return False
+        return True
+
     def los(self, x0, y0, x1, y1):
         """Bresenham line; tiles >= 2 high block the shot (endpoints excluded)."""
         dx, dy = abs(x1 - x0), abs(y1 - y0)
@@ -98,6 +127,35 @@ class World:
                 err += dx
                 y += sy
 
+    # ---- weapons
+    def wpn(self):
+        return data.WEAPONS[self.equipped]
+
+    def equip(self, key):
+        if key not in self.owned:
+            return False
+        self.equipped = key
+        self.msg = "Equipped " + data.WEAPONS[key][0]
+        return True
+
+    def quick(self, slot):
+        """Arrow-key favorite slot ('L' / 'R'): equip it. Free action."""
+        key = self.fav.get(slot)
+        if not key:
+            self.msg = "No favorite set."
+        elif key == self.equipped:
+            self.msg = "Already holding " + data.WEAPONS[key][0]
+        else:
+            self.equip(key)
+
+    def set_fav(self, slot, key):
+        if key in self.owned:
+            for s in self.fav:                    # one slot per weapon
+                if self.fav[s] == key:
+                    self.fav[s] = None
+            self.fav[slot] = key
+            self.msg = "%s -> %s slot" % (data.WEAPONS[key][0], "Left" if slot == "L" else "Right")
+
     # ---- player actions
     def step(self, dx, dy):
         if self.state != "play":
@@ -109,12 +167,13 @@ class World:
         elif not self.walkable(nx, ny):
             self.msg = "Blocked: " + data.TILES[self.tile(nx, ny)][0]
             return
-        elif abs(self.height(nx, ny) - self.height(self.px, self.py)) > 1:
-            self.msg = "Too steep."
+        elif not self.can_move(self.px, self.py, dx, dy):
+            self.msg = "Can't go that way."
             return
         else:
             self.px, self.py = nx, ny
             self.msg = ""
+            self.reveal()
             self.pickup()
             if (nx, ny) == self.exit:
                 self.state = "won"
@@ -131,6 +190,11 @@ class World:
         elif it == "s":
             self.stims += 1
             self.msg = "Stimpak!"
+        elif it == "w":
+            self.owned.add("rifle")
+            if not self.fav["R"]:
+                self.fav["R"] = "rifle"
+            self.msg = "Hunting Rifle! (Right arrow)"
         elif it:
             self.items[(self.px, self.py)] = it
 
@@ -163,32 +227,35 @@ class World:
 
     # ---- VATS-style aimed shots (world is frozen until the player leaves VATS)
     def vats_targets(self):
+        rng = self.wpn()[3]
         out = []
         for e in self.ents:
             if not e.alive:
                 continue
-            d = abs(e.x - self.px) + abs(e.y - self.py)
-            if d <= data.PISTOL_RANGE and self.los(self.px, self.py, e.x, e.y):
+            d = cheb(e.x, e.y, self.px, self.py)
+            if d <= rng and self.los(self.px, self.py, e.x, e.y):
                 out.append((d, e))
         out.sort(key=lambda t: t[0])
         return [e for _, e in out]
 
     def hit_chance(self, e, part):
-        d = abs(e.x - self.px) + abs(e.y - self.py)
-        c = 60 + data.SPECIAL["P"] * 3 + data.SKILL_SMALL_GUNS // 5 - d * 5 + data.PARTS[part][1]
+        d = cheb(e.x, e.y, self.px, self.py)
+        c = (60 + data.SPECIAL["P"] * 3 + data.SKILL_SMALL_GUNS // 5 - d * 5
+             + data.PARTS[part][1] + self.wpn()[4])
         return max(5, min(95, c))
 
     def fire(self, e, part):
         if self.state != "play":
             return False
-        if self.ap < data.PISTOL_AP:
+        name, wdmg, wap = self.wpn()[:3]
+        if self.ap < wap:
             self.msg = "Not enough AP."
             return False
-        self.ap -= data.PISTOL_AP
+        self.ap -= wap
         label, _, mult, cripples = data.PARTS[part]
         if self.rnd(100) < self.hit_chance(e, part):
             crit = self.rnd(100) < data.SPECIAL["L"]
-            dmg = data.PISTOL_DMG * mult // 10 * (2 if crit else 1)
+            dmg = wdmg * mult // 10 * (2 if crit else 1)
             self.damage_enemy(e, dmg)
             if e.alive and cripples:
                 e.crip = 2
@@ -229,7 +296,7 @@ class World:
             e.crip -= 1
             return
         info = data.ENEMIES[e.kind]
-        d = abs(e.x - self.px) + abs(e.y - self.py)
+        d = cheb(e.x, e.y, self.px, self.py)
         if d > data.AGGRO:
             return
         rng = info[4]
@@ -255,10 +322,13 @@ class World:
         dx, dy = self.px - e.x, self.py - e.y
         sx = (dx > 0) - (dx < 0)
         sy = (dy > 0) - (dy < 0)
-        order = ((sx, 0), (0, sy)) if abs(dx) >= abs(dy) else ((0, sy), (sx, 0))
-        for mx, my in order:
-            if (mx or my) and self.free(e.x + mx, e.y + my):
-                if abs(self.height(e.x + mx, e.y + my) - self.height(e.x, e.y)) <= 1:
-                    e.x += mx
-                    e.y += my
-                    return
+        tries = [(sx, sy)]
+        if abs(dx) >= abs(dy):
+            tries += [(sx, 0), (0, sy)]
+        else:
+            tries += [(0, sy), (sx, 0)]
+        for mx, my in tries:
+            if (mx or my) and self.free(e.x + mx, e.y + my) and self.can_move(e.x, e.y, mx, my):
+                e.x += mx
+                e.y += my
+                return

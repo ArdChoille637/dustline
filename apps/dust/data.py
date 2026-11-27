@@ -14,14 +14,14 @@ TILES = {
     "X": ("gate", 0, True),
 }
 # Entity/item chars sit on plain sand
-OVERLAY = "Prgsc"
+OVERLAY = "Prgscw"
 
 LEVEL = (
     "####################",
     "#P..:...~~~~...:...#",
     "#...:..c~~~~....s..#",
     "#.==.....~~...T....#",
-    "#.=...hh.....:::...#",
+    "#.=...hh....w:::...#",
     "#.=..r.h..+++......#",
     "#.====.....+++.g...#",
     "#....=..T..+++.....#",
@@ -57,9 +57,12 @@ PARTS = (
     ("Legs", -10, 10, True),
 )
 
-PISTOL_DMG = 14
-PISTOL_AP = 20
-PISTOL_RANGE = 7
+# key -> (name, damage, AP cost, range, accuracy bonus %)
+WEAPONS = {
+    "pistol": ("10mm Pistol", 14, 20, 7, 0),
+    "rifle": ("Hunting Rifle", 24, 32, 9, 8),
+}
+WEAPON_ORDER = ("pistol", "rifle")
 AP_REGEN = 8
 STIM_HEAL = 40
 STIM_AP = 12

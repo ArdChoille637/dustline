@@ -8,11 +8,9 @@ def bfs(w):
     q = [(w.px, w.py)]
     while q:
         x, y = q.pop(0)
-        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
             n = (x + dx, y + dy)
-            if n in seen or not w.walkable(*n):
-                continue
-            if abs(w.height(*n) - w.height(x, y)) > 1:
+            if n in seen or not w.can_move(x, y, dx, dy):
                 continue
             seen.add(n)
             q.append(n)
@@ -25,12 +23,14 @@ def test_map_shape():
     assert (w.w, w.h) == (20, 20)
     assert w.exit == (18, 10)
     assert len(w.ents) == 5
+    assert w.items[(12, 4)] == "w"
 
 
 def test_exit_and_items_reachable():
     w = world.World()
     seen = bfs(w)
     assert w.exit in seen
+    assert (12, 4) in seen
     for pos in w.items:
         assert pos in seen, pos
     for e in w.ents:
@@ -56,6 +56,61 @@ def test_los_blocked_by_wall():
     w = world.World()
     assert w.los(1, 1, 5, 1)
     assert not w.los(14, 8, 18, 8)   # building (h2) between
+
+
+def test_qezc_are_the_four_iso_directions():
+    # Q E Z C -> grid deltas must project to up-left, up-right, down-left, down-right on screen.
+    for (dx, dy), want in (((-1, 0), (-16, -8)), ((0, -1), (16, -8)), ((0, 1), (-16, 8)), ((1, 0), (16, 8))):
+        assert ((dx - dy) * 16, (dx + dy) * 8) == want
+
+
+def test_diagonal_no_corner_squeeze():
+    w = world.World()
+    w.ter[10] = w.ter[10][:3] + "#" + w.ter[10][4:]       # block (3,10)
+    w.ter[11] = w.ter[11][:2] + "#" + w.ter[11][3:]       # block (2,11)
+    assert w.walkable(3, 11) and w.walkable(2, 10)
+    assert not w.can_move(2, 10, 1, 1)                    # squeeze between two blocked tiles
+    w.ter[11] = "#....=....g.....bbb#"                    # unblock (2,11)
+    assert w.can_move(2, 10, 1, 1)                        # one open side is fine
+
+
+def test_weapons_and_favorites():
+    w = world.World()
+    assert w.equipped == "pistol" and w.fav == {"L": "pistol", "R": None}
+    w.quick("R")
+    assert "No favorite" in w.msg
+    w.px, w.py = 11, 4
+    w.step(1, 0)                           # onto the rifle at (12,4)
+    assert "rifle" in w.owned and w.fav["R"] == "rifle"
+    w.quick("R")
+    assert w.equipped == "rifle" and w.wpn()[1] == 24
+    w.quick("L")
+    assert w.equipped == "pistol"
+    w.set_fav("L", "rifle")                # swap: one slot per weapon
+    assert w.fav == {"L": "rifle", "R": None}
+
+
+def test_rifle_range_and_ap():
+    w = world.World()
+    w.owned.add("rifle")
+    e = w.ent_at(15, 14)
+    w.equipped = "pistol"
+    w.px, w.py = e.x - 8, e.y
+    assert e not in w.vats_targets()       # pistol range 7
+    w.equipped = "rifle"
+    assert e in w.vats_targets()           # rifle range 9
+    w.ap = 31
+    assert not w.fire(e, 1)
+    w.ap = 32
+    assert w.fire(e, 1) and w.ap == 0
+
+
+def test_fog_reveals():
+    w = world.World()
+    assert (1, 1) in w.seen and (19, 19) not in w.seen
+    w.px, w.py = 12, 12
+    w.reveal()
+    assert (18, 18) in w.seen
 
 
 def test_vats_kill_and_loot():
@@ -85,9 +140,9 @@ def test_enemy_chases_and_player_can_die():
     s = w.ents[0]
     w.px, w.py = s.x + 5, s.y
     w.px = min(w.px, 12)
-    d0 = abs(s.x - w.px) + abs(s.y - w.py)
+    d0 = max(abs(s.x - w.px), abs(s.y - w.py))
     w.tick()
-    assert abs(s.x - w.px) + abs(s.y - w.py) <= d0
+    assert max(abs(s.x - w.px), abs(s.y - w.py)) <= d0
     w.hp = 1
     s.x, s.y = w.px - 1, w.py
     for _ in range(30):
