@@ -39,8 +39,9 @@ LEVEL = (
     "####################",
 )
 
-# SPECIAL preset (the engine's actor-value set: STR PER END CHA INT AGI LCK)
-SPECIAL = {"S": 5, "P": 6, "E": 5, "C": 4, "I": 6, "A": 6, "L": 5}
+# Survivor attributes (shown in this order on the title and STAT screens)
+ATTR_ORDER = ("STR", "END", "AGI", "PER", "INT", "CHA", "LCK")
+ATTR = {"STR": 5, "END": 5, "AGI": 6, "PER": 6, "INT": 6, "CHA": 4, "LCK": 5}
 SKILL_SMALL_GUNS = 45
 SKILL_UNARMED = 30
 

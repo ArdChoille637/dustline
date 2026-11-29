@@ -96,9 +96,9 @@ def test_rifle_range_and_ap():
     e = w.ent_at(15, 14)
     w.equipped = "pistol"
     w.px, w.py = e.x - 8, e.y
-    assert e not in w.vats_targets()       # pistol range 7
+    assert e not in w.aim_targets()       # pistol range 7
     w.equipped = "rifle"
-    assert e in w.vats_targets()           # rifle range 9
+    assert e in w.aim_targets()           # rifle range 9
     w.ap = 31
     assert not w.fire(e, 1)
     w.ap = 32
@@ -113,12 +113,12 @@ def test_fog_reveals():
     assert (18, 18) in w.seen
 
 
-def test_vats_kill_and_loot():
+def test_aim_kill_and_loot():
     w = world.World(seed=1)
     e = w.ents[0]
     w.px, w.py = e.x - 2, e.y
     assert w.walkable(w.px, w.py)
-    assert e in w.vats_targets()
+    assert e in w.aim_targets()
     e.hp = 1
     for _ in range(40):
         w.ap = w.maxap

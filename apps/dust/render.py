@@ -119,7 +119,7 @@ class Renderer:
         return ox, oy
 
     # ---- cell
-    def cell(self, w, x, y, ox, oy, vats_t):
+    def cell(self, w, x, y, ox, oy, aim_t):
         ch = w.ter[y][x]
         h = data.TILES[ch][1]
         cx, cy = self.project(x, y, ox, oy)
@@ -151,7 +151,7 @@ class Renderer:
             self.rect(cx - 4, cy - 8, 9, 8, WHITE)
             self.rect(cx - 1, cy - 7, 3, 6, RED)
             self.rect(cx - 3, cy - 5, 7, 2, RED)
-        if vats_t is not None and vats_t.x == x and vats_t.y == y:
+        if aim_t is not None and aim_t.x == x and aim_t.y == y:
             self.reticle(cx, cy)
         e = w.ent_at(x, y)
         if e:
@@ -209,10 +209,10 @@ class Renderer:
             self.line(a[0], a[1], b[0], b[1], CYAN)
 
     # ---- frame
-    def frame(self, w, vats_t=None):
+    def frame(self, w, aim_t=None):
         d = self.d
         d.clear(color=SKY)
         ox, oy = self.origin(w)
         for s in range(w.w + w.h - 1):
             for x in range(max(0, s - w.h + 1), min(w.w - 1, s) + 1):
-                self.cell(w, x, s - x, ox, oy, vats_t)
+                self.cell(w, x, s - x, ox, oy, aim_t)

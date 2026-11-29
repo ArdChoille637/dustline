@@ -1,8 +1,8 @@
 # dust/app.py - Dustline: turn-based isometric wasteland crawl for Picoware.
 #
 # Controls: Q E Z C = move along the four iso diagonals (screen up-left / up-right / down-left / down-right).
-#           Arrow keys = quick actions: Up stimpak, Left / Right favorite weapons, Down Pip-Boy.
-#           W A S D = menu navigation only (Pip-Boy tabs/rows, VATS target/part).
+#           Arrow keys = quick actions: Up stim, Left / Right favorite weapons, Down wrist computer.
+#           W A S D = menu navigation only (wrist tabs/rows, aim target/part).
 from picoware.system.vector import Vector
 from picoware.system.buttons import (
     BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT, BUTTON_CENTER, BUTTON_OK, BUTTON_ENTER,
@@ -20,7 +20,7 @@ PANEL = rgb(28, 24, 30)
 # Q E / Z C sit at the four corners of the key block, matching the four iso tile edges:
 # Q = up-left, E = up-right, Z = down-left, C = down-right (one grid step each).
 MOVE = {BUTTON_Q: (-1, 0), BUTTON_E: (0, -1), BUTTON_Z: (0, 1), BUTTON_C: (1, 0)}
-# Pip-Boy palette
+# wrist-computer palette
 PB_BG = rgb(6, 22, 10)
 PB = rgb(90, 255, 130)
 PB_DIM = rgb(40, 130, 70)
@@ -38,11 +38,11 @@ class App:
         self.r = Renderer(self.d)
         self.w = None
         self.mode = "title"
-        self.tl = []        # VATS targets
+        self.tl = []        # aim targets
         self.ti = 0         # target index
         self.pi = 1         # body part index (torso)
-        self.tab = 0        # Pip-Boy tab
-        self.sel = 0        # Pip-Boy inventory row
+        self.tab = 0        # wrist tab
+        self.sel = 0        # wrist inventory row
         self.dirty = True
 
     # ---- text
@@ -72,10 +72,10 @@ class App:
                rgb(150, 150, 160), F_HINT)
         self.r.rect(0, 294, 320, 26, PANEL)
         self.t(4, 296, w.msg[:44], YELLOW, F_BODY)
-        if self.mode == "vats":
+        if self.mode == "aim":
             hint = "A/D target  W/S part  Enter fire  Back done"
         else:
-            hint = "QEZC move  Up stim  L/R weapon  Down Pip-Boy  Enter vats"
+            hint = "QEZC move  Up stim  L/R weapon  Down wrist  Enter aim"
         self.t(3, 311, hint, rgb(170, 170, 180), F_HINT)
 
     # ---- screens
@@ -84,13 +84,13 @@ class App:
         d.clear(color=rgb(30, 22, 18))
         self.center(34, "DUSTLINE", rgb(240, 170, 60), F_BIG)
         self.center(56, "isometric wasteland crawl", rgb(190, 150, 100), F_BODY)
-        sp = data.SPECIAL
-        self.center(80, "S%d P%d E%d C%d I%d A%d L%d" % tuple(sp[k] for k in "SPECIAL"), WHITE, F_BODY)
+        sp = data.ATTR
+        self.center(80, "  ".join("%s %d" % (k, sp[k]) for k in data.ATTR_ORDER), WHITE, F_HINT)
         lines = ("Q E Z C      walk (iso diagonals)",
-                 "Up arrow     stimpak",
+                 "Up arrow     stim",
                  "Left / Right favorite weapons",
-                 "Down arrow   Pip-Boy",
-                 "Enter or V   VATS aimed shot",
+                 "Down arrow   wrist computer",
+                 "Enter or V   aimed shot",
                  "Space        wait a turn",
                  "Walk into an enemy to punch it")
         for i, s in enumerate(lines):
@@ -102,18 +102,18 @@ class App:
         d.swap()
 
     def draw_world(self):
-        vt = None
-        if self.mode == "vats" and self.tl:
-            vt = self.tl[self.ti]
-        self.r.frame(self.w, vt)
+        at = None
+        if self.mode == "aim" and self.tl:
+            at = self.tl[self.ti]
+        self.r.frame(self.w, at)
         self.hud()
-        if self.mode == "vats" and self.tl:
-            self.vats_panel(vt)
+        if self.mode == "aim" and self.tl:
+            self.aim_panel(at)
         elif self.w.state != "play":
             self.end_banner()
         self.d.swap()
 
-    def vats_panel(self, e):
+    def aim_panel(self, e):
         w = self.w
         wn = w.wpn()
         x, y = 4, 190
@@ -137,14 +137,14 @@ class App:
             self.center(154, "%d caps  %d kills" % (w.caps, w.kills), WHITE, F_BODY)
         self.center(176, "Enter: title", YELLOW, F_BODY)
 
-    # ---- Pip-Boy
+    # ---- wrist computer
     def inv_rows(self):
         w = self.w
         rows = [("w", k) for k in data.WEAPON_ORDER if k in w.owned]
         rows.append(("s", None))
         return rows
 
-    def draw_pip(self):
+    def draw_wrist(self):
         w = self.w
         rr = self.r
         self.d.clear(color=PB_BG)
@@ -157,22 +157,22 @@ class App:
             self.t(x, 4, name, PB if on else PB_BG, F_BIG)
         self.t(238, 7, "%dc" % w.caps, PB_BG, F_BODY)
         if self.tab == 0:
-            self.pip_stat()
+            self.wrist_stat()
         elif self.tab == 1:
-            self.pip_inv()
+            self.wrist_inv()
         else:
-            self.pip_map()
+            self.wrist_map()
         rr.rect(0, 308, 320, 12, PB_DIM)
         hint = ("A/D tab   Down/Back close" if self.tab != 1 else
                 "W/S pick  Enter use  L/R set favorite  Down close")
         self.t(3, 310, hint, PB_BG, F_HINT)
         self.d.swap()
 
-    def pip_stat(self):
+    def wrist_stat(self):
         w = self.w
-        sp = data.SPECIAL
-        names = (("S", "Strength"), ("P", "Perception"), ("E", "Endurance"), ("C", "Charisma"),
-                 ("I", "Intelligence"), ("A", "Agility"), ("L", "Luck"))
+        sp = data.ATTR
+        names = (("STR", "Strength"), ("END", "Endurance"), ("AGI", "Agility"), ("PER", "Perception"),
+                 ("INT", "Intelligence"), ("CHA", "Charisma"), ("LCK", "Luck"))
         for i, (k, n) in enumerate(names):
             y = 34 + i * 18
             self.t(12, y, n, PB, F_BODY)
@@ -183,7 +183,7 @@ class App:
         self.t(12, 204, "Kills %d   Turns %d" % (w.kills, w.turns), PB, F_BODY)
         self.t(12, 232, "Fire: %s" % w.wpn()[0], PB, F_BODY)
 
-    def pip_inv(self):
+    def wrist_inv(self):
         w = self.w
         rows = self.inv_rows()
         self.sel = min(self.sel, len(rows) - 1)
@@ -200,13 +200,13 @@ class App:
                 self.t(10, y, "%s %s" % (tag, nm), c, F_BODY)
                 self.t(196, y + 2, "dmg%d ap%d rng%d" % (dmg, ap, rng), c, F_HINT)
             else:
-                self.t(10, y, "   Stimpak x%d" % w.stims, c, F_BODY)
+                self.t(10, y, "   Stim x%d" % w.stims, c, F_BODY)
                 self.t(196, y + 2, "+%d HP" % data.STIM_HEAL, c, F_HINT)
             y += 22
         self.t(12, 250, "* in hand   L / R = arrow-key favorite", PB_DIM, F_HINT)
         self.t(12, 262, w.msg[:46], PB, F_BODY)
 
-    def pip_map(self):
+    def wrist_map(self):
         w = self.w
         cs = 12
         ox, oy = (320 - w.w * cs) // 2, 28
@@ -235,8 +235,8 @@ class App:
     def redraw(self):
         if self.mode == "title":
             self.draw_title()
-        elif self.mode == "pip":
-            self.draw_pip()
+        elif self.mode == "wrist":
+            self.draw_wrist()
         else:
             self.draw_world()
         self.dirty = False
@@ -280,21 +280,21 @@ class App:
             w.quick("R")
         elif b == BUTTON_DOWN:
             self.tab, self.sel = 0, 0
-            self.mode = "pip"
+            self.mode = "wrist"
         elif b in (BUTTON_SPACE, BUTTON_PERIOD):
             w.wait()
         elif b == BUTTON_V or b in SELECT:
-            self.tl = w.vats_targets()
+            self.tl = w.aim_targets()
             if self.tl:
                 self.ti, self.pi = 0, 1
-                self.mode = "vats"
-                w.msg = "VATS"
+                self.mode = "aim"
+                w.msg = "AIM"
             else:
                 w.msg = "No target in range."
         elif b == BUTTON_BACK:
             self.mode = "title"
 
-    def key_pip(self, b):
+    def key_wrist(self, b):
         w = self.w
         if b in (BUTTON_DOWN, BUTTON_BACK):
             self.mode = "play"
@@ -320,7 +320,7 @@ class App:
                 if kind == "w":
                     w.set_fav("L" if b == BUTTON_LEFT else "R", key)
 
-    def key_vats(self, b):
+    def key_aim(self, b):
         w = self.w
         n = len(self.tl)
         if b == BUTTON_A:
@@ -333,14 +333,14 @@ class App:
             self.pi = (self.pi + 1) % len(data.PARTS)
         elif b in SELECT:
             w.fire(self.tl[self.ti], self.pi)
-            self.tl = w.vats_targets()
+            self.tl = w.aim_targets()
             if not self.tl:
-                self.leave_vats()
+                self.leave_aim()
             else:
                 self.ti = min(self.ti, len(self.tl) - 1)
         elif b in (BUTTON_BACK, BUTTON_V):
-            self.leave_vats()
+            self.leave_aim()
 
-    def leave_vats(self):
+    def leave_aim(self):
         self.mode = "play"
-        self.w.end_vats()
+        self.w.end_aim()

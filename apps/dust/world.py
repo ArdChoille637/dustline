@@ -3,7 +3,7 @@
 # Movement is 8-way on the grid: a diagonal grid step is a straight line on the iso screen.
 from dust import data
 
-FOG = 6     # reveal radius (tiles) for the Pip-Boy map
+FOG = 6     # reveal radius (tiles) for the wrist map
 
 
 def cheb(ax, ay, bx, by):
@@ -50,10 +50,10 @@ class World:
                     if ch == "X":
                         self.exit = (x, y)
             self.ter.append("".join(out))
-        sp = data.SPECIAL
+        sp = data.ATTR
         self.px, self.py = px, py
-        self.maxhp = self.hp = 50 + sp["E"] * 10
-        self.maxap = self.ap = 65 + sp["A"] * 3
+        self.maxhp = self.hp = 50 + sp["END"] * 10
+        self.maxap = self.ap = 65 + sp["AGI"] * 3
         self.caps = 0
         self.stims = 1
         self.kills = 0
@@ -189,7 +189,7 @@ class World:
             self.msg = "+%d caps" % n
         elif it == "s":
             self.stims += 1
-            self.msg = "Stimpak!"
+            self.msg = "Stim!"
         elif it == "w":
             self.owned.add("rifle")
             if not self.fav["R"]:
@@ -199,9 +199,9 @@ class World:
             self.items[(self.px, self.py)] = it
 
     def punch(self, foe):
-        sk = data.SKILL_UNARMED + data.SPECIAL["S"] * 2
+        sk = data.SKILL_UNARMED + data.ATTR["STR"] * 2
         if self.rnd(100) < 70 + sk // 10:
-            dmg = 4 + data.SPECIAL["S"]
+            dmg = 4 + data.ATTR["STR"]
             self.damage_enemy(foe, dmg)
             self.msg = "Punch %s -%d" % (foe.name, dmg)
         else:
@@ -216,17 +216,17 @@ class World:
         if self.state != "play":
             return
         if self.stims <= 0:
-            self.msg = "No stimpaks."
+            self.msg = "No stims."
         elif self.hp >= self.maxhp:
             self.msg = "Already healthy."
         else:
             self.stims -= 1
             self.hp = min(self.maxhp, self.hp + data.STIM_HEAL)
-            self.msg = "Stimpak +%d HP" % data.STIM_HEAL
+            self.msg = "Stim +%d HP" % data.STIM_HEAL
             self.tick()
 
-    # ---- VATS-style aimed shots (world is frozen until the player leaves VATS)
-    def vats_targets(self):
+    # ---- Aimed shots (world is frozen until the player leaves aim mode)
+    def aim_targets(self):
         rng = self.wpn()[3]
         out = []
         for e in self.ents:
@@ -240,7 +240,7 @@ class World:
 
     def hit_chance(self, e, part):
         d = cheb(e.x, e.y, self.px, self.py)
-        c = (60 + data.SPECIAL["P"] * 3 + data.SKILL_SMALL_GUNS // 5 - d * 5
+        c = (60 + data.ATTR["PER"] * 3 + data.SKILL_SMALL_GUNS // 5 - d * 5
              + data.PARTS[part][1] + self.wpn()[4])
         return max(5, min(95, c))
 
@@ -254,7 +254,7 @@ class World:
         self.ap -= wap
         label, _, mult, cripples = data.PARTS[part]
         if self.rnd(100) < self.hit_chance(e, part):
-            crit = self.rnd(100) < data.SPECIAL["L"]
+            crit = self.rnd(100) < data.ATTR["LCK"]
             dmg = wdmg * mult // 10 * (2 if crit else 1)
             self.damage_enemy(e, dmg)
             if e.alive and cripples:
@@ -274,8 +274,8 @@ class World:
             self.caps += n
             self.msg += " %s down +%dc" % (e.name, n)
 
-    def end_vats(self):
-        """Leaving VATS lets the world move once."""
+    def end_aim(self):
+        """Leaving aim mode lets the world move once."""
         if self.state == "play":
             self.tick()
 
